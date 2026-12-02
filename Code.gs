@@ -51,3 +51,8 @@ function publishBrief(boardId, title, content) {
     return file.webViewLink || 'https://drive.google.com/open?id=' + file.id;
   });
 }
+function saveAsset(name, mime, encoded) {
+  const blob = Utilities.newBlob(Utilities.base64Decode(encoded), mime, name);
+  const file = Drive.Files.create({name:name}, blob, {fields:'id,webViewLink'});
+  return {url:file.webViewLink || 'https://drive.google.com/open?id=' + file.id};
+}
