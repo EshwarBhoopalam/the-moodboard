@@ -7,17 +7,27 @@ function locked_(operation) {
   lock.waitLock(20000);
   try { return operation(); } finally { lock.releaseLock(); }
 }
+function loadWorkspace_(id) {
+  const media = Drive.Files.get(id, {alt:'media'});
+  const data = typeof media === 'string' ? JSON.parse(media) :
+    typeof media.getDataAsString === 'function' ? JSON.parse(media.getDataAsString()) :
+    typeof media.getContentText === 'function' ? JSON.parse(media.getContentText()) : media;
+  if (!data || !Array.isArray(data.boards) || !Number.isInteger(data.version)) {
+    throw Error('Could not read the saved workspace.');
+  }
+  return data;
+}
 function readWorkspace() {
   return locked_(() => {
     const id = PropertiesService.getUserProperties().getProperty('workspace');
-    return id ? JSON.parse(Drive.Files.get(id,{alt:'media'}).getDataAsString()) : null;
+    return id ? loadWorkspace_(id) : null;
   });
 }
 function saveWorkspace(state, expected) {
   return locked_(() => {
     const props = PropertiesService.getUserProperties();
     const id = props.getProperty('workspace');
-    const prior = id ? JSON.parse(Drive.Files.get(id,{alt:'media'}).getDataAsString()) : null;
+    const prior = id ? loadWorkspace_(id) : null;
     if ((prior ? prior.version : 0) !== expected) throw Error('Another device saved changes. Export your brief before reloading.');
     if (!Array.isArray(state.boards) || !state.boards.length) throw Error('Missing boards');
     state.version = expected + 1;
