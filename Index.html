@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>THE MOODBOARD</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#27252b;background:#f6f5f1;font:16px/1.45 Inter,Arial,sans-serif}header{background:#282332;color:white;padding:18px 4vw;display:flex;align-items:center;justify-content:space-between;gap:12px}header strong{font:600 25px Georgia,serif}header small{display:block;color:#dccfe6;letter-spacing:.14em}button,select,input,textarea,a.action{font:inherit;color:inherit}button,select,a.action{cursor:pointer;background:white;border:1px solid #c9c4cc;border-radius:8px;padding:8px 12px;text-decoration:none}button:hover,a.action:hover{background:#ece7f0}button:focus-visible,a:focus-visible{outline:3px solid #8955bb}.primary{background:#51375f;color:white}.primary:hover{background:#634873}main{padding:24px 4vw}.controls,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.controls{justify-content:space-between}h1{font:normal clamp(30px,5vw,54px) Georgia,serif;margin:18px 0}nav{margin-bottom:14px}#viewport{height:64vh;min-height:360px;overflow:auto;border:1px solid #cec8cf;border-radius:12px;background-color:#eeeae6;background-image:radial-gradient(#bbb3b0 1px,transparent 1px);background-size:18px 18px}#canvas{position:relative;min-width:100%;min-height:100%}.card{position:absolute;width:216px;border:1px solid #d5cfd2;background:white;box-shadow:0 3px 10px #25182b13;border-radius:9px;overflow:hidden}.card h2{padding:0 14px;font:normal 24px Georgia,serif;margin:10px 0}.card p,.card li{white-space:pre-wrap;overflow-wrap:anywhere}.card p,.card ul,.card>a{margin:10px 14px 16px}.card img{width:100%;max-height:280px;object-fit:contain;background:#eee}.handle{width:100%;border:0;background:#f5f1f2;text-align:left;border-radius:0;cursor:grab;touch-action:none;color:#574d59;font-size:14px}.swatch{height:78px}.card .edit{border:0;background:transparent;text-decoration:underline;font-size:14px}.boardTitle{display:flex;gap:12px;align-items:center}.boardTitle button{background:transparent;border:0}.meta{font-size:14px;color:#5e5461}#status{font-size:14px}dialog{border:0;border-radius:14px;padding:24px;width:min(460px,94vw);color:#302834}dialog::backdrop{background:#22142c66}dialog h2{margin:0 0 14px;font:30px Georgia,serif}label{display:block;margin:10px 0}input:not([type=checkbox]),textarea{display:block;width:100%;border:1px solid #c6bdca;border-radius:5px;padding:8px}textarea{min-height:100px}.row{margin-top:15px}#briefText{height:210px}a{color:#644077}#cloudLink{overflow-wrap:anywhere}@media(max-width:600px){main{padding:14px}header{padding:12px 14px}.boardTitle{align-items:baseline}#viewport{height:60vh}nav{gap:5px}button,select{padding:8px}header strong{font-size:21px}}
+</style></head><body><header><div><strong>THE MOODBOARD</strong><small>by Muse Hues Design Studio</small></div><span role="status" id="status">Opening studio…</span></header>
+<main inert id="studio"><div class="controls"><div><label for="boards">Workspace boards</label><select id="boards"></select> <button id="newBoard">+ Board</button></div><button id="brief" class="primary">Production brief</button></div>
+<div class="boardTitle"><h1 id="title"></h1><button id="rename" aria-label="Rename board">Rename</button></div>
+<nav aria-label="Add to board"><button data-kind="Note">+ Note</button><button data-kind="Image">+ Image</button><button data-kind="Link">+ Link</button><button data-kind="Checklist">+ Checklist</button><button data-kind="Colour">+ Colour</button></nav>
+<div id="viewport"><div id="canvas"></div></div><p class="meta">Drag a card by its header to arrange it. Use the arrow keys on a focused header to move it.</p></main>
+<dialog id="editor"><form id="editForm"><h2 id="editHeading"></h2><label>Title<input id="cardTitle" required></label><label id="bodyLabel"><span id="bodyCaption">Notes</span><textarea id="bodyInput"></textarea></label><label id="urlLabel">Reference URL<input type="url" id="linkInput"></label><label id="imageLabel">Choose image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="imageInput"></label><label id="colourLabel">Swatch<input type="color" id="colourInput"></label><div class="row"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="remove">Delete card</button></div></form></dialog>
+<dialog id="handoff"><h2>Production brief</h2><p>Use this board as context for a shoot plan, creative brief or production checklist.</p><textarea id="briefText" readonly aria-label="Board brief"></textarea><div class="row"><button id="copy">Copy brief</button><button id="exportBrief">Download</button><button id="publish">Update Drive brief</button><a class="action" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a></div><p id="cloudLink"></p><button id="closeBrief">Close</button></dialog>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), cloud=!!window.google?.script?.run;
+const uid=()=>crypto.randomUUID(), localKey='muse-hues-workspace-v1';
+const call=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args));
+let state, selected, editing, pending=false, saving=false, locked=false;
+const board=()=>state.boards.find(b=>b.id===selected);
+const starter=()=>({version:0,boards:[{id:uid(),name:'Colour & material study',cards:[
+{id:uid(),kind:'Note',title:'Creative direction',text:'Build a quiet editorial story around warm clay, soft daylight and unglazed surfaces.',x:28,y:26},
+{id:uid(),kind:'Colour',title:'Fired clay',colour:'#b85f49',text:'Accent for print and styling',x:268,y:65},
+{id:uid(),kind:'Checklist',title:'Studio preparation',text:'Gather ceramic samples\nTest the window light\nPhotograph three compositions',done:[],x:508,y:28}]}]});
+function status(msg){el('status').textContent=msg}
+async function persist(){
+ pending=true;if(saving||locked)return;saving=true;
+ try{while(pending){pending=false;status('Saving…');if(cloud){state.version=await call('saveWorkspace',JSON.parse(JSON.stringify(state)),state.version)}else localStorage.setItem(localKey,JSON.stringify(state))}
+ status(cloud?'Saved to your Drive':'Saved on this device')}
+ catch(error){pending=true;locked=true;status('Save failed · '+error.message)}finally{saving=false}
+}
+window.addEventListener('beforeunload',e=>{if(saving||pending){e.preventDefault();e.returnValue=''}});
+function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+function layout(){const c=board().cards;el('canvas').style.width=Math.max(780,...c.map(i=>i.x+246))+'px';el('canvas').style.height=Math.max(480,...c.map(i=>i.y+360))+'px'}
+function draw(){
+ el('boards').replaceChildren(...state.boards.map(b=>new Option(b.name,b.id)));el('boards').value=selected;el('title').textContent=board().name;
+ const canvas=el('canvas');canvas.replaceChildren();layout();
+ for(const c of board().cards){const a=node('article');a.className='card';const position=()=>{a.style.left=c.x+'px';a.style.top=c.y+'px'};position();
+ const handle=node('button','⠿  '+c.kind);handle.className='handle';a.append(handle);
+ let start;handle.onpointerdown=e=>{start=[e.clientX,e.clientY,c.x,c.y];handle.setPointerCapture(e.pointerId)};
+ handle.onpointermove=e=>{if(!start)return;c.x=Math.max(0,start[2]+e.clientX-start[0]);c.y=Math.max(0,start[3]+e.clientY-start[1]);position();layout()};
+ handle.onlostpointercapture=()=>{if(start&&(c.x!==start[2]||c.y!==start[3]))persist();start=null};
+ handle.onkeydown=e=>{const d={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];if(d){e.preventDefault();c.x=Math.max(0,c.x+d[0]);c.y=Math.max(0,c.y+d[1]);position();layout();persist()}};
+ if(c.kind==='Image'&&c.image){const img=node('img');img.src=c.image;img.alt=c.title;a.append(img)}
+ if(c.kind==='Colour'){const s=node('div');s.className='swatch';s.style.backgroundColor=c.colour;a.append(s)}
+ a.append(node('h2',c.title));if(c.kind==='Checklist'){const list=node('ul');c.text.split('\n').filter(Boolean).forEach((t,i)=>{const li=node('li'),label=node('label'),box=node('input');box.type='checkbox';box.checked=c.done?.includes(i);box.onchange=()=>{c.done=(c.done||[]).filter(v=>v!==i);if(box.checked)c.done.push(i);persist()};label.append(box,' '+t);li.append(label);list.append(li)});a.append(list)}else a.append(node('p',c.text));
+ if(c.kind==='Link'&&/^https?:\/\//i.test(c.url)){const l=node('a','Open reference');l.href=c.url;l.target='_blank';l.rel='noopener';a.append(l)}
+ const edit=node('button','Edit');edit.className='edit';edit.onclick=()=>openEditor(c.kind,c);a.append(edit);canvas.append(a)}
+}
+function openEditor(kind,c){editing={kind,c};el('editHeading').textContent=(c?'Edit ':'Add ')+kind.toLowerCase();el('cardTitle').value=c?.title||'';el('bodyInput').value=c?.text||'';el('bodyCaption').textContent=kind==='Checklist'?'Tasks, one per line':'Notes';el('remove').hidden=!c;
+ for(const [id,k] of [['urlLabel','Link'],['imageLabel','Image'],['colourLabel','Colour']])el(id).hidden=kind!==k;
+ el('linkInput').value=c?.url||'';el('linkInput').required=kind==='Link';el('colourInput').value=c?.colour||'#b85f49';el('imageInput').value='';el('imageInput').required=kind==='Image'&&!c;el('editor').showModal()}
+async function readImage(file){const bitmap=await createImageBitmap(file);const ratio=Math.min(1,1400/Math.max(bitmap.width,bitmap.height));const cv=node('canvas');cv.width=Math.max(1,Math.round(bitmap.width*ratio));cv.height=Math.max(1,Math.round(bitmap.height*ratio));cv.getContext('2d').drawImage(bitmap,0,0,cv.width,cv.height);bitmap.close();return cv.toDataURL('image/webp',0.82)}
+el('editForm').onsubmit=async e=>{e.preventDefault();const {kind,c}=editing;const url=el('linkInput').value;if(kind==='Link'&&!/^https?:\/\//i.test(url)){alert('Enter an https or http link.');return}
+ const item={...(c||{id:uid(),x:el('viewport').scrollLeft+24+(board().cards.length%4)*20,y:el('viewport').scrollTop+30+(board().cards.length%5)*24}),kind,title:el('cardTitle').value.trim(),text:el('bodyInput').value,url,colour:el('colourInput').value};
+ if(kind==='Checklist'&&item.text!==c?.text)item.done=[];
+ try{if(kind==='Image'&&el('imageInput').files[0])item.image=await readImage(el('imageInput').files[0])}catch{alert('Could not read this image. Try a JPEG or PNG.');return}
+ if(c)Object.assign(c,item);else board().cards.push(item);el('editor').close();draw();persist()};
+document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>openEditor(b.dataset.kind));el('cancel').onclick=()=>el('editor').close();el('remove').onclick=()=>{if(confirm('Delete this card?')){board().cards=board().cards.filter(c=>c!==editing.c);el('editor').close();draw();persist()}};
+el('boards').onchange=e=>{selected=e.target.value;draw()};el('newBoard').onclick=()=>{const name=prompt('Board name')?.trim();if(name){const b={id:uid(),name,cards:[]};state.boards.push(b);selected=b.id;draw();persist()}};el('rename').onclick=()=>{const name=prompt('Board name',board().name)?.trim();if(name){board().name=name;draw();persist()}};
+function brief(){return '# '+board().name+'\n\n'+board().cards.slice().sort((a,b)=>a.y-b.y||a.x-b.x).map(c=>'## '+c.title+' ('+c.kind+')\n'+(c.kind==='Checklist'?c.text.split('\n').filter(Boolean).map((t,i)=>(c.done?.includes(i)?'[x] ':'[ ] ')+t).join('\n'):c.text)+(c.kind==='Colour'?'\n'+c.colour:'')+(c.url?'\n'+c.url:'')+(c.kind==='Image'?'\n[Image reference: '+c.title+'; attach the image for visual review.]':'')).join('\n\n')}
+el('brief').onclick=()=>{el('briefText').value=brief();el('cloudLink').replaceChildren();el('publish').hidden=!cloud;el('handoff').showModal()};el('closeBrief').onclick=()=>el('handoff').close();
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(brief());el('cloudLink').textContent='Copied. Paste the brief into your ChatGPT conversation.'}catch{el('briefText').select();el('cloudLink').textContent='Copy the selected brief using your device menu.'}};
+el('publish').onclick=async()=>{try{el('publish').disabled=true;const url=await call('publishBrief',selected,board().name,brief());const a=node('a','Open Drive brief');a.href=url;a.target='_blank';a.rel='noopener';el('cloudLink').replaceChildren(a,' · Select this file in ChatGPT using your connected Google Drive.')}catch(e){el('cloudLink').textContent=e.message}finally{el('publish').disabled=false}};
+el('exportBrief').onclick=()=>{const url=URL.createObjectURL(new Blob([brief()],{type:'text/plain'}));const a=node('a');a.href=url;a.download=board().name+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+(async()=>{try{const data=cloud?await call('readWorkspace'):JSON.parse(localStorage.getItem(localKey)||'null');state=data||starter();selected=state.boards[0].id;draw();el('studio').inert=false;status(cloud?'Google Drive connected':'On this device')}catch(e){status('Could not open workspace · '+e.message)}})();
+</script></body></html>
